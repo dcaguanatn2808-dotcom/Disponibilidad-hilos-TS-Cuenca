@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>NOC · Estado de Enlaces de Fibra</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#ffffff;
+  --bg-panel:#ffffff;
+  --bg-panel-2:#eef2f7;
+  --line:#c7d2e0;
+  --line-soft:#e3e9f1;
+  --fiber:#1b3a6b;
+  --fiber-dim:#274a82;
+  --navy:#0d1f3c;
+  --amber:#b8790a;
+  --red:#b3261e;
+  --text:#0d1f3c;
+  --text-dim:#3a4f70;
+  --text-faint:#7c8aa3;
+  --mono:'JetBrains Mono','SF Mono',ui-monospace,Consolas,monospace;
+  --disp:'Space Grotesk',var(--mono);
+}
+@font-face{
+  font-family:'Space Grotesk';
+  src:local('Space Grotesk');
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:
+    radial-gradient(ellipse 1200px 600px at 15% -10%, rgba(13,31,60,0.03), transparent 60%),
+    radial-gradient(ellipse 900px 500px at 100% 10%, rgba(13,31,60,0.02), transparent 55%),
+    var(--bg);
+  color:var(--text);
+  font-family:var(--mono);
+  min-height:100vh;
+  padding:28px 22px 60px;
+}
+.wrap{max-width:1360px;margin:0 auto;}
+
+/* ---------- header ---------- */
+header{
+  display:flex;justify-content:space-between;align-items:flex-end;
+  flex-wrap:wrap;gap:18px;
+  padding-bottom:20px;margin-bottom:22px;
+  border-bottom:1px solid var(--line);
+}
+.brand-eyebrow{
+  font-size:11px;letter-spacing:.22em;color:var(--fiber);text-transform:uppercase;
+  display:flex;align-items:center;gap:8px;margin-bottom:6px;
+}
+.brand-eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--fiber);
+  box-shadow:0 0 8px 2px rgba(62,230,196,.7);animation:pulse 2s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+h1{
+  font-family:var(--disp);font-weight:700;font-size:30px;margin:0;letter-spacing:-.01em;
+}
+h1 span{color:var(--text-dim);font-weight:400;}
+.sub{color:var(--text-dim);font-size:12.5px;margin-top:6px;max-width:520px;line-height:1.5;}
+.header-right{text-align:right;font-size:11.5px;color:var(--text-faint);}
+.header-right b{color:var(--text-dim);font-weight:600;}
+.header-right>div{margin-top:3px;}
+.clock{font-family:var(--disp);font-size:20px;color:var(--fiber);margin-top:4px;}
+.live-badge{
+  display:inline-block;font-size:10.5px;letter-spacing:.05em;
+  text-transform:uppercase;font-weight:600;padding:3px 10px;border-radius:20px;
+  background:var(--bg-panel-2);border:1px solid var(--line);color:var(--text-faint);
+}
+.live-badge.live{color:#1e8e3e;border-color:#1e8e3e;background:rgba(30,142,62,.08);}
+.live-badge.offline{color:var(--amber);border-color:var(--amber);background:rgba(184,121,10,.08);}
+.live-badge.loading{color:var(--text-dim);}
+.refresh-btn{
+  font-family:var(--mono);font-size:11px;padding:5px 12px;border-radius:20px;
+  border:1px solid var(--line);background:var(--bg-panel);color:var(--text-dim);
+  cursor:pointer;margin-top:4px;
+}
+.refresh-btn:hover{border-color:var(--fiber);color:var(--fiber);}
+.refresh-btn:disabled{opacity:.5;cursor:default;}
+
+/* ---------- KPI row ---------- */
+.kpis{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px;
+}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr);}}
+.kpi{
+  background:var(--bg-panel);border:1px solid var(--line);border-radius:10px;
+  padding:14px 16px;position:relative;overflow:hidden;box-shadow:0 1px 3px rgba(13,31,60,0.05);
+}
+.kpi::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--fiber-dim);
+}
+.kpi.warn::before{background:var(--amber);}
+.kpi.crit::before{background:var(--red);}
+.kpi-label{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint);}
+.kpi-val{font-family:var(--disp);font-size:26px;font-weight:700;color:var(--text);margin-top:6px;}
+.kpi-val small{font-size:13px;color:var(--text-dim);font-weight:400;}
+.kpi-foot{font-size:10.5px;color:var(--text-faint);margin-top:4px;}
+
+/* ---------- signature: fiber capacity rail ---------- */
+.rail-panel{
+  background:var(--bg-panel);border:1px solid var(--line);border-radius:10px;
+  padding:18px 20px 20px;margin-bottom:22px;box-shadow:0 1px 3px rgba(13,31,60,0.05);
+}
+.panel-title{
+  font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--text-dim);
+  display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;
+}
+.panel-title .hint{color:var(--text-faint);text-transform:none;letter-spacing:0;font-size:10.5px;}
+.range-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;}
+@media(max-width:900px){.range-grid{grid-template-columns:repeat(2,1fr);}}
+.range-card{
+  border:1px solid var(--line);border-radius:9px;padding:14px 15px;background:var(--bg-panel-2);
+  border-top:3px solid var(--range-color, var(--fiber));
+}
+.range-card .rc-label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-faint);}
+.range-card .rc-count{font-family:var(--disp);font-size:28px;font-weight:700;margin-top:4px;color:var(--text);}
+.range-card .rc-count small{font-size:12px;color:var(--text-faint);font-weight:400;}
+.range-card .rc-list{margin-top:10px;max-height:150px;overflow:auto;font-size:10.5px;color:var(--text-dim);line-height:1.7;border-top:1px solid var(--line-soft);padding-top:8px;}
+.range-card .rc-list div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.range-card .rc-list .none{color:var(--text-faint);font-style:italic;}
+.range-card .rc-list::-webkit-scrollbar{width:6px;}
+.range-card .rc-list::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px;}
+
+/* ---------- critical detail cards ---------- */
+.crit-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;}
+.crit-card{
+  border:1px solid var(--line);border-left:3px solid var(--red);border-radius:8px;
+  padding:12px 14px;background:var(--bg-panel-2);
+}
+.crit-card .cc-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+.crit-card .cc-name{font-size:12px;color:var(--text);font-weight:600;}
+.crit-card .cc-pct{font-family:var(--disp);font-size:18px;color:var(--red);font-weight:700;}
+.crit-card .cc-route{font-size:10px;color:var(--text-faint);margin-top:3px;}
+.crit-card .cc-meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:9px;font-size:10px;color:var(--text-dim);}
+.crit-card .cc-meta b{color:var(--text);}
+.crit-card .cc-bar{height:6px;border-radius:3px;background:var(--line-soft);margin-top:9px;overflow:hidden;}
+.crit-card .cc-bar div{height:100%;background:var(--red);}
+.crit-empty{color:var(--text-faint);font-size:12px;font-style:italic;padding:10px 2px;}
+
+/* ---------- grid of charts ---------- */
+.grid2{display:grid;grid-template-columns:minmax(0,520px);gap:16px;margin-bottom:22px;}
+.panel{background:var(--bg-panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;box-shadow:0 1px 3px rgba(13,31,60,0.05);}
+.panel canvas{max-height:260px;}
+
+/* ---------- month selector ---------- */
+.month-bar{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  margin-bottom:16px;padding:12px 16px;background:var(--bg-panel-2);
+  border:1px solid var(--line);border-radius:9px;
+}
+.month-bar-label{font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.06em;}
+.month-buttons{display:flex;gap:8px;flex-wrap:wrap;}
+.month-btn{
+  font-family:var(--mono);font-size:11.5px;padding:7px 14px;border-radius:20px;
+  border:1px solid var(--line);background:var(--bg-panel);color:var(--text-dim);
+  cursor:pointer;transition:all .15s;
+}
+.month-btn:hover{border-color:var(--fiber);color:var(--fiber);}
+.month-btn.active{background:var(--fiber);border-color:var(--fiber);color:#fff;font-weight:600;}
+.month-bar-hint{font-size:10.5px;color:var(--text-faint);margin-left:auto;}
+
+.map-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:10.5px;color:var(--text-faint);margin-bottom:12px;}
+.map-legend span{display:inline-flex;align-items:center;gap:5px;}
+.map-legend i{width:9px;height:9px;border-radius:2px;display:inline-block;}
+#map{height:560px;width:100%;border-radius:8px;border:1px solid var(--line);}
+.leaflet-popup-content-wrapper{border-radius:8px;}
+
+/* ---------- planning table ---------- */
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
+.controls input,.controls select{
+  background:var(--bg-panel-2);border:1px solid var(--line);color:var(--text);
+  padding:9px 12px;border-radius:7px;font-family:var(--mono);font-size:12px;outline:none;
+}
+.controls input{flex:1;min-width:200px;}
+.controls input:focus,.controls select:focus{border-color:var(--fiber-dim);}
+table{width:100%;border-collapse:collapse;font-size:11.5px;}
+thead th{
+  text-align:left;color:var(--text-faint);font-weight:500;text-transform:uppercase;
+  letter-spacing:.06em;font-size:9.5px;padding:8px 10px;border-bottom:1px solid var(--line);
+  cursor:pointer;user-select:none;position:sticky;top:0;background:var(--bg-panel);
+}
+thead th:hover{color:var(--fiber);}
+tbody td{padding:9px 10px;border-bottom:1px solid var(--line-soft);color:var(--text-dim);}
+tbody tr:hover{background:var(--bg-panel-2);}
+tbody tr td:first-child{color:var(--text);}
+.badge{
+  display:inline-block;padding:2px 8px;border-radius:20px;font-size:9.5px;
+  letter-spacing:.04em;text-transform:uppercase;font-weight:600;
+}
+.b-ejecutado{background:rgba(30,142,62,.12);color:#1e8e3e;}
+.b-planificada{background:rgba(184,121,10,.12);color:var(--amber);}
+.b-otro{background:rgba(124,138,163,.15);color:var(--text-dim);}
+.pctcell{font-family:var(--disp);color:var(--text);}
+.tablewrap{max-height:480px;overflow:auto;border:1px solid var(--line);border-radius:10px;}
+.tablewrap::-webkit-scrollbar{width:8px;height:8px;}
+.tablewrap::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px;}
+.count-tag{color:var(--text-faint);font-size:11px;margin-bottom:10px;}
+
+footer{margin-top:30px;text-align:center;color:var(--text-faint);font-size:10.5px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="brand-eyebrow"><span class="dot"></span>Backbone interprovincial · Austro</div>
+      <h1>Estado de Enlaces <span>/ Red de Fibra</span></h1>
+      <div class="sub">Snapshot del tramo troncal Azuay – Cañar – Morona Santiago. Disponibilidad calculada como hilos disponibles sobre capacidad instalada por ruta.</div>
+    </div>
+    <div class="header-right">
+      <div class="live-badge" id="liveStatus">● Conectando…</div>
+      <div>Fuente: API Resumen · <b id="src-count">—</b> rutas</div>
+      <div>Última sincronización: <b id="lastSync">—</b></div>
+      <button class="refresh-btn" id="refreshBtn" title="Actualizar datos ahora">↻ Actualizar</button>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <div class="month-bar">
+    <span class="month-bar-label">Ver estado de la red al inicio de:</span>
+    <div class="month-buttons" id="monthButtons"></div>
+    <span class="month-bar-hint" id="monthHint"></span>
+  </div>
+
+  <div class="kpis" id="kpis" style="margin-bottom:12px;"></div>
+  <div class="kpis" id="rangeKpis"></div>
+
+  <div class="rail-panel">
+    <div class="panel-title">
+      <span>Detalle · rutas con menos del 25% de disponibilidad de hilos</span>
+      <span class="hint">ordenadas de menor a mayor disponibilidad</span>
+    </div>
+    <div id="criticalDetail"></div>
+  </div>
+
+  <div class="panel" id="mapPanel">
+    <div class="panel-title">
+      <span>Mapa de enlaces</span>
+      <span class="hint">línea continua = activa · línea entrecortada = liberada / en construcción</span>
+    </div>
+    <div class="map-legend">
+      <span><i style="background:#1e8e3e"></i>&gt; 75%</span>
+      <span><i style="background:#e0a800"></i>50% – 75%</span>
+      <span><i style="background:#e0741a"></i>25% – 50%</span>
+      <span><i style="background:#c62828"></i>&lt; 25%</span>
+      <span><i style="background:#7c8aa3"></i>Sin dato de fibra</span>
+    </div>
+    <div id="map"></div>
+  </div>
+
+  <div class="panel" id="planPanel">
+    <div class="panel-title">
+      <span>Planificación de intervenciones</span>
+      <span class="hint" id="plan-hint"></span>
+    </div>
+    <div class="controls">
+      <input id="planSearch" placeholder="Buscar ruta, trabajo…">
+      <select id="planEstado"><option value="">Estado: todos</option></select>
+      <select id="planMes"><option value="">Mes: todos</option></select>
+    </div>
+    <div class="count-tag" id="plan-count"></div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th data-k="MES">Mes</th>
+            <th data-k="SEMANA">Semana</th>
+            <th data-k="TRABAJOS">Trabajo</th>
+            <th data-k="RUTA">Ruta intervenida</th>
+            <th data-k="ESTADO">Estado</th>
+            <th data-k="HILOS">Hilos recuperados</th>
+          </tr>
+        </thead>
+        <tbody id="planTbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>NOC · Red de fibra Austro — datos cargados desde el snapshot de la hoja "Resumen" e "Intervención"</footer>
+</div>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+<script>
+const RAW_FALLBACK = [{"RUTA": "CUENCA - CANAR 01", "DISTANCIA": 65, "CUADRILLA": "CUE INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 13, "DISPONIBLES": 13, "ATENUADOS": 22, "PORCENTAJE": 0.2708333333333333, "NODO INICIO": "BELLAVISTA", "NODO FIN": "COLON CAÑAR", "COORDENADAS 1": "-2.88881554, -79.0126183", "COORDENADAS 2": "-2.566050, -78.938187", "PROVINCIA": "AZUAY"}, {"RUTA": "CUENCA - SIGSIG 01", "DISTANCIA": 55, "CUADRILLA": "CUE INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 14, "DISPONIBLES": 7, "ATENUADOS": 27, "PORCENTAJE": 0.14583333333333334, "NODO INICIO": "BELLAVISTA", "NODO FIN": "SIGSIG", "COORDENADAS 1": "-2.88881554, -79.0126183", "COORDENADAS 2": "-3.050557, -78.793136", "PROVINCIA": "AZUAY"}, {"RUTA": "GUALACEO - SAN JUAN 01", "DISTANCIA": 20, "CUADRILLA": "CUE INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 6, "DISPONIBLES": 22, "ATENUADOS": 20, "PORCENTAJE": 0.4583333333333333, "NODO INICIO": "GUALACEO", "NODO FIN": "SAN JUAN", "COORDENADAS 1": "-2.88873583, -78.779591", "COORDENADAS 2": "-3.050557, -78.793136", "PROVINCIA": "AZUAY"}, {"RUTA": "CUENCA - PAGUANCAY 01", "DISTANCIA": 85, "CUADRILLA": "CUE INT 02", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 7, "DISPONIBLES": 14, "ATENUADOS": 27, "PORCENTAJE": 0.2916666666666667, "NODO INICIO": "BELLAVISTA", "NODO FIN": "PAHUANCAY", "COORDENADAS 1": "-2.88881554, -79.0126183", "COORDENADAS 2": "-2.636189, -78.602039", "PROVINCIA": "AZUAY"}, {"RUTA": "CUENCA - GIRON 01", "DISTANCIA": 50, "CUADRILLA": "CUE INT 02", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 12, "DISPONIBLES": 5, "ATENUADOS": 31, "PORCENTAJE": 0.10416666666666667, "NODO INICIO": "BELLAVISTA", "NODO FIN": "GIRON", "COORDENADAS 1": "-2.88881554, -79.0126183", "COORDENADAS 2": "-3.160773, -79.146007", "PROVINCIA": "AZUAY"}, {"RUTA": "CUENCA - GUALACEO 01", "DISTANCIA": 65, "CUADRILLA": "CUE INT 02", "ESTADO": "LIBERADA", "FIBRA": 48, "ACTIVOS": 0, "DISPONIBLES": 48, "ATENUADOS": 0, "PORCENTAJE": 1, "NODO INICIO": "BELLAVISTA", "NODO FIN": "GUALACEO", "COORDENADAS 1": "-2.88881554, -79.0126183", "COORDENADAS 2": "-2.888735, -78.779591", "PROVINCIA": "AZUAY"}, {"RUTA": "CUENCA - JIMA 01", "DISTANCIA": 50, "CUADRILLA": "CUE INT 03", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 11, "DISPONIBLES": 4, "ATENUADOS": 33, "PORCENTAJE": 0.08333333333333333, "NODO INICIO": "BELLAVISTA", "NODO FIN": "JIMA", "COORDENADAS 1": "-2.88881554, -79.0126183", "COORDENADAS 2": "-3.142976 , -79.021337", "PROVINCIA": "AZUAY"}, {"RUTA": "CUENCA - CANAR 02", "DISTANCIA": 70, "CUADRILLA": "CUE INT 03", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 13, "DISPONIBLES": 13, "ATENUADOS": 22, "PORCENTAJE": 0.2708333333333333, "NODO INICIO": "BELLAVISTA", "NODO FIN": "COLON CAÑAR", "COORDENADAS 1": "-2.8888155, -79.0126183", "COORDENADAS 2": "-2.566050 ,-78.938187", "PROVINCIA": "AZUAY"}, {"RUTA": "AZOGUES - PAUTE 01", "DISTANCIA": 30, "CUADRILLA": "CUE INT 03", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 2, "DISPONIBLES": 34, "ATENUADOS": 12, "PORCENTAJE": 0.7083333333333334, "NODO INICIO": "HOSTAL", "NODO FIN": "PAUTE", "COORDENADAS 1": "-2.739587, -78.845278", "COORDENADAS 2": "-2.7762931, -78.76040", "PROVINCIA": "CAÑAR"}, {"RUTA": "GUALACEO - SIGSIG 01", "DISTANCIA": 40, "CUADRILLA": "CUE INT 04", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 7, "DISPONIBLES": 41, "ATENUADOS": 0, "PORCENTAJE": 0.8541666666666666, "NODO INICIO": "GUALACEO", "NODO FIN": "SIGSIG", "COORDENADAS 1": "-2.920409,-78.774787", "COORDENADAS 2": "-3.050557, -78.793136", "PROVINCIA": "AZUAY"}, {"RUTA": "DESCANSO - PAUTE 01", "DISTANCIA": 30, "CUADRILLA": "CUE INT 04", "ESTADO": "ACTIVA", "FIBRA": 12, "ACTIVOS": 2, "DISPONIBLES": 4, "ATENUADOS": 6, "PORCENTAJE": 0.3333333333333333, "NODO INICIO": "MAN DER 12", "NODO FIN": "PAUTE", "COORDENADAS 1": "-2.833523, -78.878739", "COORDENADAS 2": "-2.776293, -78.76040", "PROVINCIA": "AZUAY"}, {"RUTA": "CUENCA - MOLLETURO 01", "DISTANCIA": 65, "CUADRILLA": "CUE INT 04", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 2, "DISPONIBLES": 36, "ATENUADOS": 10, "PORCENTAJE": 0.75, "NODO INICIO": "BELLAVISTA", "NODO FIN": "MOLLETURO", "COORDENADAS 1": "-2.8888155, -79.0126183", "COORDENADAS 2": "-2.767416, -79.396177", "PROVINCIA": "AZUAY"}, {"RUTA": "ZHUD - CAÑAR 01", "DISTANCIA": 30, "CUADRILLA": "ZHU INT 01", "ESTADO": "ACTIVA", "FIBRA": 12, "ACTIVOS": 6, "DISPONIBLES": 6, "ATENUADOS": 0, "PORCENTAJE": 0.5, "NODO INICIO": "ZHUD", "NODO FIN": "COLON CAÑAR", "COORDENADAS 1": "-2.459628 ,-79.004278", "COORDENADAS 2": "-2.566050 ,-78.938187", "PROVINCIA": "CAÑAR"}, {"RUTA": "ZHUD - COMPUD 01", "DISTANCIA": 40, "CUADRILLA": "ZHU INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 8, "DISPONIBLES": 39, "ATENUADOS": 1, "PORCENTAJE": 0.8125, "NODO INICIO": "ZHUD", "NODO FIN": "CHUNCHI", "COORDENADAS 1": "-2.459628 ,-79.004278", "COORDENADAS 2": "-2.288765, -78.920267", "PROVINCIA": "CAÑAR"}, {"RUTA": "ZHUD - CAÑAR 02", "DISTANCIA": 30, "CUADRILLA": "ZHU INT 01", "ESTADO": "ACTIVA", "FIBRA": 24, "ACTIVOS": 1, "DISPONIBLES": 7, "ATENUADOS": 16, "PORCENTAJE": 0.2916666666666667, "NODO INICIO": "ZHUD", "NODO FIN": "CAÑAR", "COORDENADAS 1": "-2.459628 ,-79.004278", "COORDENADAS 2": "-2.566052 ,-78.938177", "PROVINCIA": "CAÑAR"}, {"RUTA": "NABON - JIMA 01", "DISTANCIA": 20, "CUADRILLA": "ONA INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 7, "DISPONIBLES": 14, "ATENUADOS": 27, "PORCENTAJE": 0.2916666666666667, "NODO INICIO": "NABON", "NODO FIN": "MANGA LA RAMADA", "COORDENADAS 1": "-3.340539, -79.065932", "COORDENADAS 2": "-3.254734, -79.068823", "PROVINCIA": "AZUAY"}, {"RUTA": "NABON - OÑA 01", "DISTANCIA": 20, "CUADRILLA": "ONA INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 11, "DISPONIBLES": 4, "ATENUADOS": 33, "PORCENTAJE": 0.08333333333333333, "NODO INICIO": "NABON", "NODO FIN": "MANGA LA PAZ", "COORDENADAS 1": "-3.340539, -79.065932", "COORDENADAS 2": "-3.311109, -79.137567", "PROVINCIA": "AZUAY"}, {"RUTA": "ONA - JIMA 01", "DISTANCIA": 65, "CUADRILLA": "ONA INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 11, "DISPONIBLES": 4, "ATENUADOS": 33, "PORCENTAJE": 0.08333333333333333, "NODO INICIO": "JIMA", "NODO FIN": "ONA", "COORDENADAS 1": "-3.142976 , -79.021337", "COORDENADAS 2": "-3.471774, -79.154560", "PROVINCIA": "AZUAY"}, {"RUTA": "GUALLETURO - TRONCAL 01", "DISTANCIA": 45, "CUADRILLA": "GLT INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 1, "DISPONIBLES": 47, "ATENUADOS": "0", "PORCENTAJE": 0.9791666666666666, "NODO INICIO": "GUALLETURO", "NODO FIN": "TRONCAL", "COORDENADAS 1": "-2.525743, -79.130602", "COORDENADAS 2": "-2.430215, -79.337135", "PROVINCIA": "CAÑAR"}, {"RUTA": "GUALLETURO - JAVIN 01", "DISTANCIA": 55, "CUADRILLA": "GLT INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 2, "DISPONIBLES": 12, "ATENUADOS": "34", "PORCENTAJE": 0.25, "NODO INICIO": "GUALLETURO", "NODO FIN": "MANGA DERIVACION", "COORDENADAS 1": "-2.525743, -79.130602", "COORDENADAS 2": "-2.466966, -79.106253", "PROVINCIA": "CAÑAR"}, {"RUTA": "ZHUD - TRONCAL 01", "DISTANCIA": 80, "CUADRILLA": "GLT INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 7, "DISPONIBLES": 1, "ATENUADOS": 40, "PORCENTAJE": 0.020833333333333332, "NODO INICIO": "JAVIN", "NODO FIN": "ZHUD", "COORDENADAS 1": "-2.466966, -79.106253", "COORDENADAS 2": "-2.459628 ,-79.004278", "PROVINCIA": "CAÑAR"}, {"RUTA": "SANTA ISABEL - GIRON 01", "DISTANCIA": 30, "CUADRILLA": "STA INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 9, "DISPONIBLES": 35, "ATENUADOS": 4, "PORCENTAJE": 0.7291666666666666, "NODO INICIO": "SANTA ISABEL", "NODO FIN": "GIRON", "COORDENADAS 1": "-3.275125, -79.313987", "COORDENADAS 2": "-3.160773 , -79.146007", "PROVINCIA": "AZUAY"}, {"RUTA": "GIRON - SAN FERNANDO 01", "DISTANCIA": 25, "CUADRILLA": "STA INT 01", "ESTADO": "ACTIVA", "FIBRA": 24, "ACTIVOS": 6, "DISPONIBLES": 3, "ATENUADOS": 15, "PORCENTAJE": 0.125, "NODO INICIO": "GIRON", "NODO FIN": "SAN FERNANDO", "COORDENADAS 1": "-3.160773, -79.146007", "COORDENADAS 2": "-3.146454, -79.251621", "PROVINCIA": "AZUAY"}, {"RUTA": "SAN FERNANDO - SANTA ISABEL 01", "DISTANCIA": 25, "CUADRILLA": "STA INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 1, "DISPONIBLES": 43, "ATENUADOS": 4, "PORCENTAJE": 0.8958333333333334, "NODO INICIO": "SAN FERNANDO", "NODO FIN": "SANTA ISABEL DER", "COORDENADAS 1": "-3.146454, -79.251621", "COORDENADAS 2": "-3.247479, -79.235797", "PROVINCIA": "AZUAY"}, {"RUTA": "SANTA ISABEL - CASACAY 01", "DISTANCIA": 70, "CUADRILLA": "STA INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 12, "DISPONIBLES": 15, "ATENUADOS": 21, "PORCENTAJE": 0.3125, "NODO INICIO": "SANTA ISABEL", "NODO FIN": "CASACAY", "COORDENADAS 1": "-3.275125, -79.313987", "COORDENADAS 2": "-3.310604, -79.529827", "PROVINCIA": "AZUAY"}, {"RUTA": "SANTA ISABEL - PUCARA 01", "DISTANCIA": 40, "CUADRILLA": "STA INT 02", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 3, "DISPONIBLES": 10, "ATENUADOS": 35, "PORCENTAJE": 0.20833333333333334, "NODO INICIO": "SANTA ISABEL", "NODO FIN": "PUCARA", "COORDENADAS 1": "-3.275125, -79.313987", "COORDENADAS 2": "-3.223119, -79.470911", "PROVINCIA": "AZUAY"}, {"RUTA": "SANTA ISABEL - PUCARA 02", "DISTANCIA": 60, "CUADRILLA": "STA INT 02", "ESTADO": "LIBERADA", "FIBRA": 48, "ACTIVOS": 0, "DISPONIBLES": 48, "ATENUADOS": 0, "PORCENTAJE": 1, "NODO INICIO": "SANTA ISABEL", "NODO FIN": "PUCARA", "COORDENADAS 1": "-3.275125, -79.313987", "COORDENADAS 2": "-3.309630 -79.510538", "PROVINCIA": "AZUAY"}, {"RUTA": "MACAS - CHUWITAYO 01", "DISTANCIA": 70, "CUADRILLA": "SUC INT 02", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": "10", "DISPONIBLES": 23, "ATENUADOS": "15", "PORCENTAJE": 0.4791666666666667, "NODO INICIO": "MACAS", "NODO FIN": "CHUWITAYO", "COORDENADAS 1": "-2.312062, -78.121505", "COORDENADAS 2": "-1.908970,-77.813988", "PROVINCIA": "MORONA SANTIAGO"}, {"RUTA": "MACAS - MENDEZ 01", "DISTANCIA": 80, "CUADRILLA": "SUC INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 6, "DISPONIBLES": 39, "ATENUADOS": 3, "PORCENTAJE": 0.8125, "NODO INICIO": "MACAS", "NODO FIN": "MENDEZ", "COORDENADAS 1": "-2.312062, -78.121505", "COORDENADAS 2": "-2.719794, -78.320100", "PROVINCIA": "MORONA SANTIAGO"}, {"RUTA": "MENDEZ - TIWINZA 01", "DISTANCIA": 105, "CUADRILLA": "SUC INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 4, "DISPONIBLES": 32, "ATENUADOS": "12", "PORCENTAJE": 0.6666666666666666, "NODO INICIO": "MENDEZ", "NODO FIN": "TIWINZA", "COORDENADAS 1": "-2.719794, -78.320100", "COORDENADAS 2": "-3.048502, -78.005579", "PROVINCIA": "MORONA SANTIAGO"}, {"RUTA": "SANTA ANA - LOGROÑO 01", "DISTANCIA": 60, "CUADRILLA": "SUC INT 02", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": "12", "DISPONIBLES": 24, "ATENUADOS": "12", "PORCENTAJE": 0.5, "NODO INICIO": "SANTA ANA", "NODO FIN": "LOGROÑO", "COORDENADAS 1": "-2.303847, -78.100065", "COORDENADAS 2": "-2.645649, -78.204598", "PROVINCIA": "MORONA SANTIAGO"}, {"RUTA": "MENDEZ - PAHUANCAY 01", "DISTANCIA": 85, "CUADRILLA": "SUC INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": "6", "DISPONIBLES": 25, "ATENUADOS": "17", "PORCENTAJE": 0.5208333333333334, "NODO INICIO": "MENDEZ", "NODO FIN": "PAHUANCAY", "COORDENADAS 1": "-2.719794, -78.320100", "COORDENADAS 2": "-2.636189, -78.602039", "PROVINCIA": "MORONA SANTIAGO"}, {"RUTA": "MENDEZ - SAN JUAN BOSCO 01", "DISTANCIA": 90, "CUADRILLA": "SUC INT 02", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": "4", "DISPONIBLES": 30, "ATENUADOS": "14", "PORCENTAJE": 0.625, "NODO INICIO": "MENDEZ", "NODO FIN": "SAN JUAN BOSCO", "COORDENADAS 1": "-2.719794, -78.320100", "COORDENADAS 2": "-3.122202, -78.539931", "PROVINCIA": "MORONA SANTIAGO"}, {"RUTA": "LIMON - GUALACEO 01", "DISTANCIA": 60, "CUADRILLA": "CUE INT 04", "ESTADO": "ACTIVA", "FIBRA": 24, "ACTIVOS": 0, "DISPONIBLES": 24, "ATENUADOS": 0, "PORCENTAJE": 1, "NODO INICIO": "LIMON", "NODO FIN": "GUALACEO", "COORDENADAS 1": "-2.971079, -78.431995", "COORDENADAS 2": "-2.8887358, -78.779591", "PROVINCIA": "MORONA SANTIAGO"}, {"RUTA": "LIMON - GUALAQUIZA 01", "DISTANCIA": 100, "CUADRILLA": "GQZ INT 01", "ESTADO": "LIBERADA", "FIBRA": 48, "ACTIVOS": 0, "DISPONIBLES": 48, "ATENUADOS": 0, "PORCENTAJE": 1, "NODO INICIO": "LIMON", "NODO FIN": "GUALAQUIZA", "COORDENADAS 1": "-2.971079, -78.431995", "COORDENADAS 2": "-3.404929, -78.577337", "PROVINCIA": "MORONA SANTIAGO"}, {"RUTA": "GUALAQUIZA - SIGSIG 01", "DISTANCIA": 85, "CUADRILLA": "GQZ INT 01", "ESTADO": "ACTIVA", "FIBRA": 12, "ACTIVOS": 9, "DISPONIBLES": 1, "ATENUADOS": 2, "PORCENTAJE": 0.08333333333333333, "NODO INICIO": "GUALAQUIZA", "NODO FIN": "SIGSIG", "COORDENADAS 1": "-3.404929, -78.577337", "COORDENADAS 2": "-3.050557, -78.793136", "PROVINCIA": "MORONA SANTIAGO"}, {"RUTA": "GUALAQUIZA - SAN JUAN BOSCO 01", "DISTANCIA": 60, "CUADRILLA": "GQZ INT 01", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 6, "DISPONIBLES": 40, "ATENUADOS": 2, "PORCENTAJE": 0.8333333333333334, "NODO INICIO": "GUALAQUIZA", "NODO FIN": "SAN JUAN BOSCO", "COORDENADAS 1": "-3.404929, -78.577337", "COORDENADAS 2": "-3.122202, -78.539931", "PROVINCIA": "MORONA SANTIAGO"}, {"RUTA": "GUALACEO - ÑUÑURCO 01", "DISTANCIA": 55, "CUADRILLA": "CUE INT 02", "ESTADO": "ACTIVA", "FIBRA": 48, "ACTIVOS": 2, "DISPONIBLES": 46, "ATENUADOS": 0, "PORCENTAJE": 0.9583333333333334, "NODO INICIO": "GUALACEO", "NODO FIN": "ÑUÑURCO", "COORDENADAS 1": "-2.8887358, -78.779591", "COORDENADAS 2": "-2.761497, -78.671846", "PROVINCIA": "AZUAY"}, {"RUTA": "VILLAFLOR - PAUTE 01", "DISTANCIA": 25, "CUADRILLA": "CUE INT 04", "ESTADO": "CONSTRUCCIONSTRUCCION", "FIBRA": 0, "ACTIVOS": 0, "DISPONIBLES": 0, "ATENUADOS": 0, "PORCENTAJE": "#DIV/0!", "NODO INICIO": "VILLAFLOR", "NODO FIN": "PAUTE", "COORDENADAS 1": "-2.829142, -78.802993", "COORDENADAS 2": "-2.776293, -78.76040", "PROVINCIA": "AZUAY"}, {"RUTA": "VILLAFLOR - GUALACEO 01", "DISTANCIA": 30, "CUADRILLA": "CUE INT 03", "ESTADO": "CONSTRUCCIONSTRUCCION", "FIBRA": 0, "ACTIVOS": 0, "DISPONIBLES": 0, "ATENUADOS": 0, "PORCENTAJE": "#DIV/0!", "NODO INICIO": "VILLAFLOR", "NODO FIN": "GUALACEO", "COORDENADAS 1": "-2.829142, -78.802993", "COORDENADAS 2": "-2.8887358, -78.779591", "PROVINCIA": "AZUAY"}, {"RUTA": "MACAS - TAISHA 01", "DISTANCIA": 80, "CUADRILLA": "SUC INT 02", "ESTADO": "ESPERA MATERIALES", "FIBRA": 0, "ACTIVOS": 0, "DISPONIBLES": 0, "ATENUADOS": 0, "PORCENTAJE": "#DIV/0!", "NODO INICIO": "MACAS", "NODO FIN": "TAISHA", "COORDENADAS 1": "-2.312062, -78.121505", "COORDENADAS 2": "-2.3836110,-77.508889", "PROVINCIA": "MORONA SANTIAGO"}];
+
+const PLAN_RAW_FALLBACK = [{"SEMANA":4,"MES":7,"TRABAJOS":"Revisión de mangas","ESTADO":"EJECUTADO","RUTA INTERVENIDAS ":"CUE-Bellavista Cuenca (A)/Giron (NE)-F01-BB","HILOS RECUPERADOS ":3},{"SEMANA":4,"MES":7,"TRABAJOS":"Revisión de mangas","ESTADO":"EJECUTADO","RUTA INTERVENIDAS ":"SISB-Giron(E)/Santa Isabel(O)-F01-BB","HILOS RECUPERADOS ":5},{"SEMANA":3,"MES":7,"TRABAJOS":"Cambio de tramo","ESTADO":"EJECUTADO","RUTA INTERVENIDAS ":"CNR-Gualleturo cue (E)/La Troncal 2 (O)-Zhud (O)-F01-D01-DB","HILOS RECUPERADOS ":36},{"SEMANA":2,"MES":8,"TRABAJOS":"estandarizacion de ODF","ESTADO":"PLANFICADA","RUTA INTERVENIDAS ":"PAU-Villaflor (NE)/Paute(O)-F01-BB","HILOS RECUPERADOS ":""},{"SEMANA":3,"MES":8,"TRABAJOS":"Revisión de mangas","ESTADO":"PLANFICADA","RUTA INTERVENIDAS ":"CUE-Nabon (E)-Oña (O)/Bellavista Cuenca (A)-F01-B","HILOS RECUPERADOS ":""},{"SEMANA":4,"MES":8,"TRABAJOS":"Revisión de mangas","ESTADO":"PLANFICADA","RUTA INTERVENIDAS ":"CNR-La Troncal 2 (E)/Zhud (O)-F01-BB","HILOS RECUPERADOS ":""}];
+
+// ---------- estado de carga en vivo ----------
+const RESUMEN_URL = 'https://script.google.com/macros/s/AKfycbyXVRkz8tGPb6MgmZEtCQ7M2Mu0E0WsFlzns7zoI3IUigvm9KsLLghPQULN56BPEv8/exec?sheet=Resumen';
+const INTERVENCION_URL = 'https://script.google.com/macros/s/AKfycbyXVRkz8tGPb6MgmZEtCQ7M2Mu0E0WsFlzns7zoI3IUigvm9KsLLghPQULN56BPEv8/exec?sheet=Intervención';
+let currentBootTeardown = null;
+
+async function fetchJson(url){
+  const res = await fetch(url, {method:'GET', redirect:'follow'});
+  if(!res.ok) throw new Error('HTTP '+res.status);
+  const txt = await res.text();
+  return JSON.parse(txt);
+}
+
+async function loadLive(){
+  const statusEl = document.getElementById('liveStatus');
+  const refreshBtn = document.getElementById('refreshBtn');
+  statusEl.className = 'live-badge loading';
+  statusEl.textContent = '● Consultando API…';
+  refreshBtn.disabled = true;
+  try{
+    const [resumen, intervencion] = await Promise.all([
+      fetchJson(RESUMEN_URL),
+      fetchJson(INTERVENCION_URL)
+    ]);
+    if(!Array.isArray(resumen) || !resumen.length) throw new Error('Resumen vacío');
+    statusEl.className = 'live-badge live';
+    statusEl.textContent = '● En vivo';
+    document.getElementById('lastSync').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-EC',{hour12:false});
+    if(currentBootTeardown) currentBootTeardown();
+    currentBootTeardown = boot(resumen, Array.isArray(intervencion)&&intervencion.length ? intervencion : PLAN_RAW_FALLBACK);
+  }catch(err){
+    statusEl.className = 'live-badge offline';
+    statusEl.textContent = '● Sin conexión al API — usando snapshot local';
+    document.getElementById('lastSync').textContent = 'Snapshot local (no se pudo conectar al API)';
+    if(!currentBootTeardown){
+      currentBootTeardown = boot(RAW_FALLBACK, PLAN_RAW_FALLBACK);
+    }
+  }finally{
+    refreshBtn.disabled = false;
+  }
+}
+
+function num(v){
+  if(v===null||v===undefined) return 0;
+  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',','.'));
+  return isNaN(n) ? 0 : n;
+}
+function pct(row){
+  const f = num(row.FIBRA);
+  if(!f) return null;
+  return num(row.DISPONIBLES)/f;
+}
+
+// ---------- construye/redibuja todo el dashboard a partir de un dataset (vivo o de respaldo) ----------
+function boot(RAW, PLAN_RAW){
+
+const data = RAW.map(r=>({...r, _pct: pct(r)}));
+
+const planData = PLAN_RAW.map(r=>({
+  MES:r.MES, SEMANA:r.SEMANA, TRABAJOS:r.TRABAJOS,
+  RUTA:r['RUTA INTERVENIDAS '] || r['RUTA INTERVENIDAS'] || '',
+  ESTADO:r.ESTADO, HILOS: r['HILOS RECUPERADOS '] ?? r['HILOS RECUPERADOS']
+}));
+
+document.getElementById('src-count').textContent = data.length;
+
+// ---------- mapeo ruta de intervención -> ruta del resumen ----------
+// La nomenclatura de "Intervención" usa códigos de tramo distintos a "Resumen";
+// se mapea por coincidencia de nodos. Ajustar aquí si el mapeo real difiere.
+const PLAN_ROUTE_MAP = {
+  "CUE-Bellavista Cuenca (A)/Giron (NE)-F01-BB": "CUENCA - GIRON 01",
+  "SISB-Giron(E)/Santa Isabel(O)-F01-BB": "SANTA ISABEL - GIRON 01",
+  "CNR-Gualleturo cue (E)/La Troncal 2 (O)-Zhud (O)-F01-D01-DB": "GUALLETURO - TRONCAL 01",
+  "PAU-Villaflor (NE)/Paute(O)-F01-BB": "VILLAFLOR - PAUTE 01",
+  "CUE-Nabon (E)-Oña (O)/Bellavista Cuenca (A)-F01-B": "NABON - OÑA 01",
+  "CNR-La Troncal 2 (E)/Zhud (O)-F01-BB": "ZHUD - TRONCAL 01",
+};
+planData.forEach(r=>{ r.RUTA_RESUMEN = PLAN_ROUTE_MAP[r.RUTA] || null; });
+
+// meses disponibles: los de la planificación + el mes "actual" (el más reciente, = snapshot vigente)
+const planMonths = [...new Set(planData.map(r=>r.MES))].sort((a,b)=>a-b);
+const currentMonth = Math.max(...planMonths);
+const monthOrder = planMonths.slice().sort((a,b)=>a-b); // ascendente: [7,8]
+
+// recuperaciones EJECUTADAS por ruta y mes
+function recoveredFrom(rutaResumen, fromMonthInclusive){
+  return planData
+    .filter(r=>r.RUTA_RESUMEN===rutaResumen && r.ESTADO==='EJECUTADO' && Number(r.MES)>=fromMonthInclusive)
+    .reduce((s,r)=>s+(Number(r.HILOS)||0),0);
+}
+
+// reconstruye el dataset "como estaba al inicio del mes seleccionado"
+function buildDataForMonth(selectedMonth){
+  if(selectedMonth>=currentMonth) return data; // snapshot vigente, sin ajuste
+  return data.map(r=>{
+    const recovered = recoveredFrom(r.RUTA, selectedMonth);
+    if(!recovered) return r;
+    const f = num(r.FIBRA);
+    const newDisp = Math.max(0, num(r.DISPONIBLES) - recovered);
+    const newAtn = num(r.ATENUADOS) + (num(r.DISPONIBLES) - newDisp);
+    const newPct = f ? newDisp/f : null;
+    return {...r, DISPONIBLES:newDisp, ATENUADOS:newAtn, _pct:newPct, _adjusted:true, _recovered:recovered};
+  });
+}
+
+const monthNames = {1:'Enero',2:'Febrero',3:'Marzo',4:'Abril',5:'Mayo',6:'Junio',7:'Julio',8:'Agosto',9:'Septiembre',10:'Octubre',11:'Noviembre',12:'Diciembre'};
+
+// ---------- botones de mes ----------
+const monthButtonsEl = document.getElementById('monthButtons');
+monthButtonsEl.innerHTML = '';
+monthOrder.forEach(m=>{
+  const btn = document.createElement('button');
+  btn.className = 'month-btn' + (m===currentMonth?' active':'');
+  btn.textContent = monthNames[m] + (m===currentMonth?' (actual)':'');
+  btn.dataset.month = m;
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.month-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    renderAll(m);
+  });
+  monthButtonsEl.appendChild(btn);
+});
+
+// ---------- mapa (se destruye y recrea en cada boot para soportar refresco en vivo) ----------
+function parseCoord(str){
+  if(!str) return null;
+  const parts = str.trim().split(/[\s,]+/).filter(Boolean).map(Number);
+  if(parts.length<2 || parts.some(isNaN)) return null;
+  return [parts[0], parts[1]];
+}
+function colorFor(pct){
+  if(pct===null) return '#7c8aa3';
+  if(pct>0.75) return '#1e8e3e';
+  if(pct>=0.50) return '#e0a800';
+  if(pct>=0.25) return '#e0741a';
+  return '#c62828';
+}
+if(window.__fiberMap){ window.__fiberMap.remove(); window.__fiberMap = null; }
+const map = L.map('map', {scrollWheelZoom:false}).setView([-2.9,-78.9], 8);
+window.__fiberMap = map;
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution:'&copy; OpenStreetMap &copy; CARTO', maxZoom:18
+}).addTo(map);
+let mapLayers = L.layerGroup().addTo(map);
+let mapFitted = false;
+
+function renderMap(ds){
+  mapLayers.clearLayers();
+  const bounds = [];
+  ds.forEach(r=>{
+    const c1 = parseCoord(r['COORDENADAS 1']);
+    const c2 = parseCoord(r['COORDENADAS 2']);
+    if(!c1 || !c2) return;
+    const color = colorFor(r._pct);
+    const dashed = r.ESTADO !== 'ACTIVA';
+    const line = L.polyline([c1,c2], {
+      color, weight: 4, opacity: 0.9,
+      dashArray: dashed ? '2,10' : null,
+      lineCap: 'round'
+    });
+    const pctTxt = r._pct===null ? 'N/D' : (r._pct*100).toFixed(1)+'%';
+    const adjNote = r._adjusted ? `<br><span style="color:#b8790a">Ajustado: -${r._recovered} hilos recuperados</span>` : '';
+    line.bindPopup(`
+      <div style="font-family:monospace;font-size:12px;line-height:1.5;color:#0d1f3c;">
+        <b>${r.RUTA}</b><br>
+        ${r['NODO INICIO']} → ${r['NODO FIN']}<br>
+        Estado: <b>${r.ESTADO.replace('CONSTRUCCIONSTRUCCION','CONSTRUCCIÓN')}</b><br>
+        Disponibilidad: <b style="color:${color}">${pctTxt}</b><br>
+        Hilos: ${num(r.FIBRA)} · Disp: ${num(r.DISPONIBLES)} · Activos: ${num(r.ACTIVOS)} · Atenuados: ${num(r.ATENUADOS)}${adjNote}
+      </div>
+    `);
+    mapLayers.addLayer(line);
+    [c1,c2].forEach(c=>{
+      mapLayers.addLayer(L.circleMarker(c, {radius:4, color:'#0d1f3c', fillColor:'#ffffff', fillOpacity:1, weight:1.5}));
+    });
+    bounds.push(c1,c2);
+  });
+  if(bounds.length && !mapFitted){ map.fitBounds(bounds, {padding:[24,24]}); mapFitted = true; }
+}
+
+// ---------- render principal (KPIs + rangos + detalle crítico + mapa) ----------
+function renderAll(selectedMonth){
+  const ds = buildDataForMonth(selectedMonth);
+  const isAdjusted = selectedMonth < currentMonth;
+
+  document.getElementById('monthHint').textContent = isAdjusted
+    ? `Vista reconstruida: se restan los hilos recuperados en intervenciones ejecutadas desde ${monthNames[selectedMonth]}`
+    : `Snapshot vigente (${monthNames[currentMonth]})`;
+
+  // KPIs
+  const totalRutas = ds.length;
+  const totalFibra = ds.reduce((s,r)=>s+num(r.FIBRA),0);
+  const totalDisp = ds.reduce((s,r)=>s+num(r.DISPONIBLES),0);
+  const totalAct = ds.reduce((s,r)=>s+num(r.ACTIVOS),0);
+  const activas = ds.filter(r=>r.ESTADO==='ACTIVA');
+  const withPctActivas = activas.filter(r=>r._pct!==null);
+  const avgPctActivas = withPctActivas.reduce((s,r)=>s+r._pct,0) / (withPctActivas.length||1);
+
+  const kpis = [
+    {label:'Rutas monitoreadas', val:totalRutas, foot:`${activas.length} activas`},
+    {label:'Capacidad instalada', val:totalFibra, unit:'hilos', foot:`${totalDisp} disponibles`},
+    {label:'Disponibilidad prom.', val:(avgPctActivas*100).toFixed(1)+'%', foot:'rutas activas', cls: avgPctActivas<0.3?'warn':''},
+    {label:'Hilos activos', val:totalAct, foot:'en servicio'},
+  ];
+  document.getElementById('kpis').innerHTML = kpis.map(k=>`
+    <div class="kpi ${k.cls||''}">
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-val">${k.val}${k.unit?` <small>${k.unit}</small>`:''}</div>
+      <div class="kpi-foot">${k.foot}</div>
+    </div>
+  `).join('');
+
+  // Rangos de disponibilidad
+  const withPct = ds.filter(r=>r._pct!==null);
+  const ranges = [
+    {label:'Menos de 25% disponibilidad', color:'#b3261e', test:p=>p<0.25},
+    {label:'Entre 25% y 50% disponibilidad', color:'#b8790a', test:p=>p>=0.25 && p<0.50},
+    {label:'Entre 50% y 75% disponibilidad', color:'#2f6fb0', test:p=>p>=0.50 && p<0.75},
+    {label:'Más de 75% disponibilidad', color:'#1b3a6b', test:p=>p>=0.75},
+  ];
+  const rangeCounts = ranges.map(rg=>withPct.filter(r=>rg.test(r._pct)));
+  document.getElementById('rangeKpis').innerHTML = ranges.map((rg,i)=>{
+    const rows = rangeCounts[i];
+    const share = withPct.length? (rows.length/withPct.length*100).toFixed(0) : 0;
+    return `<div class="kpi" style="--range-color:${rg.color};border-left:2px solid ${rg.color}">
+      <div class="kpi-label">${rg.label}</div>
+      <div class="kpi-val" style="color:${rg.color}">${rows.length} <small style="color:var(--text-faint)">rutas</small></div>
+      <div class="kpi-foot">${share}% del total con dato de fibra</div>
+    </div>`;
+  }).join('');
+
+  // Detalle crítico (<25%)
+  const critRows = rangeCounts[0].slice().sort((a,b)=>a._pct-b._pct);
+  const critContainer = document.getElementById('criticalDetail');
+  if(!critRows.length){
+    critContainer.innerHTML = `<div class="crit-empty">No hay rutas por debajo del 25% de disponibilidad.</div>`;
+  } else {
+    critContainer.innerHTML = `<div class="crit-grid">` + critRows.map(r=>{
+      const pctVal = (r._pct*100).toFixed(1);
+      const adjTag = r._adjusted ? `<div style="font-size:9.5px;color:var(--amber);margin-top:4px;">Ajustado: -${r._recovered} hilos recuperados desde ${monthNames[selectedMonth]}</div>` : '';
+      return `<div class="crit-card">
+        <div class="cc-top">
+          <div class="cc-name">${r.RUTA}</div>
+          <div class="cc-pct">${pctVal}%</div>
+        </div>
+        <div class="cc-route">${r['NODO INICIO']} → ${r['NODO FIN']}</div>
+        <div class="cc-meta">
+          <span>Cuadrilla: <b>${r.CUADRILLA}</b></span>
+          <span>Provincia: <b>${r.PROVINCIA}</b></span>
+          <span>Estado: <b>${r.ESTADO.replace('CONSTRUCCIONSTRUCCION','CONSTRUCCIÓN')}</b></span>
+        </div>
+        <div class="cc-meta">
+          <span>Hilos: <b>${num(r.FIBRA)}</b></span>
+          <span>Disponibles: <b>${num(r.DISPONIBLES)}</b></span>
+          <span>Activos: <b>${num(r.ACTIVOS)}</b></span>
+          <span>Atenuados: <b>${num(r.ATENUADOS)}</b></span>
+        </div>
+        <div class="cc-bar"><div style="width:${r._pct*100}%"></div></div>
+        ${adjTag}
+      </div>`;
+    }).join('') + `</div>`;
+  }
+
+  renderMap(ds);
+}
+
+renderAll(currentMonth);
+
+// ---------- planificación de intervenciones ----------
+
+function planBadge(estado){
+  const e = (estado||'').toUpperCase();
+  if(e.startsWith('EJECUT')) return 'b-ejecutado';
+  if(e.startsWith('PLAN')) return 'b-planificada';
+  return 'b-otro';
+}
+
+const planEstadoSel = document.getElementById('planEstado');
+const planMesSel = document.getElementById('planMes');
+planEstadoSel.innerHTML = '<option value="">Estado: todos</option>';
+planMesSel.innerHTML = '<option value="">Mes: todos</option>';
+[...new Set(planData.map(r=>r.ESTADO))].forEach(e=>planEstadoSel.innerHTML+=`<option value="${e}">${e}</option>`);
+[...new Set(planData.map(r=>r.MES))].sort((a,b)=>a-b).forEach(m=>planMesSel.innerHTML+=`<option value="${m}">${monthNames[m]||m}</option>`);
+
+let planSortKey='MES', planSortDir=1;
+
+function renderPlan(){
+  const q = document.getElementById('planSearch').value.toLowerCase();
+  const fe = planEstadoSel.value, fm = planMesSel.value;
+  let rows = planData.filter(r=>
+    (!fe || r.ESTADO===fe) &&
+    (!fm || String(r.MES)===fm) &&
+    (!q || JSON.stringify(r).toLowerCase().includes(q))
+  );
+  rows.sort((a,b)=>{
+    let av = a[planSortKey], bv = b[planSortKey];
+    if(planSortKey==='HILOS'){ av = av===''||av===undefined?-1:Number(av); bv = bv===''||bv===undefined?-1:Number(bv); }
+    if(typeof av==='string') return av.localeCompare(bv)*planSortDir;
+    return ((av||0)-(bv||0))*planSortDir;
+  });
+  document.getElementById('plan-count').textContent = `${rows.length} de ${planData.length} intervenciones`;
+  document.getElementById('planTbody').innerHTML = rows.map(r=>{
+    const hilos = (r.HILOS===''||r.HILOS===undefined||r.HILOS===null) ? '—' : r.HILOS;
+    return `<tr>
+      <td>${monthNames[r.MES]||r.MES}</td>
+      <td>Semana ${r.SEMANA}</td>
+      <td>${r.TRABAJOS}</td>
+      <td>${r.RUTA}</td>
+      <td><span class="badge ${planBadge(r.ESTADO)}">${r.ESTADO}</span></td>
+      <td class="pctcell">${hilos}</td>
+    </tr>`;
+  }).join('');
+}
+
+document.querySelectorAll('#planPanel thead th').forEach(th=>{
+  th.onclick = ()=>{
+    const k = th.dataset.k;
+    if(planSortKey===k) planSortDir*=-1; else {planSortKey=k; planSortDir=1;}
+    renderPlan();
+  };
+});
+document.getElementById('planSearch').oninput = renderPlan;
+planEstadoSel.onchange = renderPlan;
+planMesSel.onchange = renderPlan;
+
+renderPlan();
+
+} // fin de boot()
+
+// ---------- reloj (independiente del dataset) ----------
+function tick(){
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('es-EC',{hour12:false});
+}
+tick(); setInterval(tick,1000);
+
+// ---------- arranque: carga en vivo con reintento manual ----------
+document.getElementById('refreshBtn').addEventListener('click', loadLive);
+loadLive();
+</script>
+</body>
+</html>
